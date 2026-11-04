@@ -24,12 +24,13 @@
       <div class="tl-item" data-target="contact"><span class="tc">00:01:40</span><span class="lbl" data-i18n="nav_contact">LIÊN HỆ</span><div class="tick"></div></div>
       <a class="tl-item tl-item-extra" href="tools.html"><span class="tc">EXTRA</span><span class="lbl" data-i18n="nav_tools">🛠 CÔNG CỤ</span><div class="tick"></div></a>
     </div>
-    <button type="button" class="lang-switch" id="langSwitchBtn" aria-label="Switch language">
-      <span class="lang-opt active" data-lang="vi">VI</span>
-      <span class="lang-opt" data-lang="en">EN</span>
-    </button>
   </div>
 </nav>
+
+<button type="button" class="lang-switch" id="langSwitchBtn" aria-label="Switch language">
+  <span class="lang-opt active" data-lang="vi">VI</span>
+  <span class="lang-opt" data-lang="en">EN</span>
+</button>
 
 <section class="hero reveal" id="home">
   <div class="avatar-wrap-3d">
@@ -450,6 +451,11 @@
 
     document.querySelectorAll('iframe').forEach(iframe => {
       if (iframe !== activeElement) {
+        if (iframe.dataset.driveId && iframe.dataset.drivePlaying === 'true') {
+          iframe.dataset.drivePlaying = 'false';
+          iframe.src = iframe.src;
+          return;
+        }
         const player = ytPlayers.get(iframe);
         if (player && typeof player.pauseVideo === 'function') {
           try { player.pauseVideo(); } catch (_) {}
@@ -521,8 +527,12 @@
 
   window.addEventListener('blur', () => {
     setTimeout(() => {
-      if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
-        pauseAllOtherMedia(document.activeElement);
+      const active = document.activeElement;
+      if (active && active.tagName === 'IFRAME') {
+        if (active.dataset.driveId) {
+          active.dataset.drivePlaying = 'true';
+        }
+        pauseAllOtherMedia(active);
       }
     }, 100);
   });
@@ -551,12 +561,19 @@
     return /youtube\.com|youtu\.be/i.test(url);
   }
 
+  function getGoogleDriveFileId(url = '') {
+    if (!/drive\.google\.com|docs\.google\.com/i.test(url)) return '';
+    if (/\/thumbnail\?/i.test(url)) return '';
+    const match = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    return match ? match[1] : '';
+  }
+
   function getProjectMediaUrl(project) {
     return project.videoURL || project.videoUrl || project.video || project.url || project.link || project.embedUrl || '';
   }
 
   function getVideoPosterUrl(videoUrl, rawThumb) {
-    if (rawThumb && !isVideoUrl(rawThumb)) {
+    if (rawThumb && !isVideoUrl(rawThumb) && !getGoogleDriveFileId(rawThumb)) {
       return rawThumb;
     }
     if (/res\.cloudinary\.com\/.*\/video\/upload\//i.test(videoUrl)) {
@@ -577,6 +594,10 @@
         if (videoId) {
           return `<iframe data-yt-id="${escapeAttr(videoId)}" loading="lazy" src="https://www.youtube.com/embed/${videoId}?rel=0&enablejsapi=1" title="${escapeAttr(project.name)}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
         }
+      }
+      const driveId = getGoogleDriveFileId(mediaUrl);
+      if (driveId) {
+        return `<iframe data-drive-id="${escapeAttr(driveId)}" loading="lazy" src="https://drive.google.com/file/d/${escapeAttr(driveId)}/preview" title="${escapeAttr(project.name)}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
       }
       if (isVideoUrl(mediaUrl)) {
         const posterUrl = getVideoPosterUrl(mediaUrl, rawThumb);
@@ -785,6 +806,13 @@
         reelPlayerShell.innerHTML = `<iframe data-yt-id="${escapeAttr(videoId)}" loading="lazy" src="https://www.youtube.com/embed/${videoId}?rel=0&enablejsapi=1" title="Showreel" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
         bindYouTubeIframes(reelPlayerShell);
       }
+      return;
+    }
+
+    const driveId = getGoogleDriveFileId(url);
+    if (driveId) {
+      reelStage.classList.add('is-video', 'is-playing');
+      reelPlayerShell.innerHTML = `<iframe data-drive-id="${escapeAttr(driveId)}" loading="lazy" src="https://drive.google.com/file/d/${escapeAttr(driveId)}/preview" title="Showreel" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
       return;
     }
 

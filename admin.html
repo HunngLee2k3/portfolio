@@ -67,7 +67,8 @@
           <div class="upload-file-name" id="projectFileName">Chưa có file nào được chọn</div>
           <div class="upload-progress" id="projectUploadProgress"><div class="upload-progress-bar"></div></div>
           <div class="upload-status" id="projectUploadStatus">Đang chờ chọn video...</div>
-          <input type="text" id="projectURL" placeholder="Hoặc dán link YouTube/Vimeo/Cloudinary" style="margin-top:12px;">
+          <input type="text" id="projectURL" placeholder="Hoặc dán link Google Drive / YouTube / Vimeo / Cloudinary" style="margin-top:12px;">
+          <small style="color:var(--muted);display:block;margin-top:6px;">💡 Nếu dán link Google Drive, hãy bật quyền chia sẻ file thành <strong>"Bất kỳ ai có đường liên kết"</strong>.</small>
         </div>
         <div style="display:flex;gap:10px;">
           <button type="submit" class="btn btn-primary">Thêm Video</button>
@@ -96,7 +97,8 @@
           <div class="upload-file-name" id="showreelFileName">Chưa có file nào được chọn</div>
           <div class="upload-progress" id="showreelUploadProgress"><div class="upload-progress-bar"></div></div>
           <div class="upload-status" id="showreelUploadStatus">Đang chờ chọn video...</div>
-          <input type="text" id="showreelURL" placeholder="Hoặc dán link Cloudinary / YouTube / Vimeo" style="margin-top:12px;">
+          <input type="text" id="showreelURL" placeholder="Hoặc dán link Google Drive / Cloudinary / YouTube / Vimeo" style="margin-top:12px;">
+          <small style="color:var(--muted);display:block;margin-top:6px;">💡 Hỗ trợ trực tiếp link chia sẻ video từ Google Drive, YouTube hoặc Cloudinary.</small>
         </div>
         <button class="btn btn-primary" id="saveShowreel">Lưu Showreel</button>
       </div>
@@ -255,6 +257,12 @@ function setSelectedFileName(id, fileName) {
   el.classList.toggle('show', Boolean(fileName));
 }
 
+function getGoogleDriveFileId(url = '') {
+  if (!/drive\.google\.com|docs\.google\.com/i.test(url)) return '';
+  const match = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return match ? match[1] : '';
+}
+
 // ===== CLOUDINARY UPLOAD =====
 async function uploadToCloudinary(file, resourceType = 'auto', statusId = '', progressId = '') {
   if (statusId) setUploadStatus(statusId, 'Đang upload...');
@@ -327,10 +335,18 @@ projectForm.addEventListener('submit', async (e) => {
   if (!videoURL && !imageURL) videoURL = url;
   if (!videoURL && !imageURL) return showToast('Vui lòng chọn ảnh/video hoặc nhập URL', 'error');
 
+  const driveId = getGoogleDriveFileId(videoURL);
+  if (driveId) {
+    videoURL = `https://drive.google.com/file/d/${driveId}/preview`;
+    if (!mediaType) mediaType = 'video';
+  }
+
   const generatedThumb = imageURL || (
-    /res\.cloudinary\.com\/.*\/video\/upload\//i.test(videoURL)
-      ? videoURL.replace('/video/upload/', '/video/upload/so_1,f_jpg,q_auto,w_600/').replace(/\.(mp4|mov|webm|mkv|m3u8)(\?.*)?$/i, '.jpg')
-      : ''
+    driveId
+      ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w800`
+      : /res\.cloudinary\.com\/.*\/video\/upload\//i.test(videoURL)
+        ? videoURL.replace('/video/upload/', '/video/upload/so_1,f_jpg,q_auto,w_600/').replace(/\.(mp4|mov|webm|mkv|m3u8)(\?.*)?$/i, '.jpg')
+        : ''
   );
 
   try {
@@ -362,11 +378,19 @@ async function loadProjects() {
     const rows = [];
     snap.forEach(d => {
       const data = d.data();
+      const isDrive = getGoogleDriveFileId(data.videoURL || data.videoUrl || '');
+      const mediaBadge = data.imageURL
+        ? '<span style="color:#2ED573;">Có ảnh</span>'
+        : isDrive
+          ? '<span style="color:#2ED573;">Video (Google Drive)</span>'
+          : data.videoURL
+            ? '<span style="color:#2ED573;">Có video</span>'
+            : '-';
       rows.push(`
         <tr>
           <td>${data.name}</td>
           <td>${data.category}</td>
-          <td>${data.imageURL ? '<span style="color:#2ED573;">Có ảnh</span>' : data.videoURL ? '<span style="color:#2ED573;">Có video</span>' : '-'}</td>
+          <td>${mediaBadge}</td>
           <td class="actions">
             <button class="btn btn-danger btn-sm" onclick="deleteProject('${d.id}')">Xoá</button>
           </td>
@@ -416,6 +440,10 @@ document.getElementById('saveShowreel').addEventListener('click', async () => {
     finalUrl = await uploadToCloudinary(videoFile, 'video', 'showreelUploadStatus', 'showreelUploadProgress');
   }
   if (!finalUrl) return;
+  const showreelDriveId = getGoogleDriveFileId(finalUrl);
+  if (showreelDriveId) {
+    finalUrl = `https://drive.google.com/file/d/${showreelDriveId}/preview`;
+  }
 
   try {
     await setDoc(doc(db, 'profile', 'showreel'), { url: finalUrl, updatedAt: new Date() });
