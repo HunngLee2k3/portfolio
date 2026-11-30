@@ -14,6 +14,10 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 export function init3DBackground() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
+  // Tắt nền 3D WebGL trên điện thoại / thiết bị cảm ứng để tránh tràn RAM/GPU (OOM crash trên iOS)
+  const isMobile = window.innerWidth < 768 || window.matchMedia('(pointer: coarse)').matches;
+  if (isMobile) return;
+
   let canvas = document.getElementById('bg3dCanvas');
   if (!canvas) {
     canvas = document.createElement('canvas');
@@ -21,15 +25,13 @@ export function init3DBackground() {
     document.body.prepend(canvas);
   }
 
-  const isMobile = window.innerWidth < 768;
-
   const renderer = new THREE.WebGLRenderer({
     canvas,
     alpha: true,
-    antialias: !isMobile,
-    powerPreference: 'high-performance'
+    antialias: true,
+    powerPreference: 'default'
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 
   const scene = new THREE.Scene();
@@ -188,15 +190,15 @@ export function init3DBackground() {
   );
 
   let lastW = window.innerWidth;
+  let lastH = window.innerHeight;
   window.addEventListener(
     'resize',
     () => {
-      // Trên điện thoại, thanh địa chỉ ẩn/hiện làm thay đổi innerHeight liên tục.
-      // Chỉ resize nặng khi chiều ngang thay đổi hoặc chênh lệch chiều cao lớn để tránh giật.
       const w = window.innerWidth;
       const h = window.innerHeight;
-      if (w === lastW && Math.abs(h - renderer.domElement.height) < 120) return;
+      if (w === lastW && Math.abs(h - lastH) < 120) return;
       lastW = w;
+      lastH = h;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
